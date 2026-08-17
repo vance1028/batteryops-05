@@ -452,26 +452,11 @@ func (s *Server) idempotent(h http.HandlerFunc) http.HandlerFunc {
 			_, _ = w.Write(v.body)
 			return
 		}
-		rec := getRecorder()
-		defer recorderPool.Put(rec)
+		rec := &recorder{header: make(http.Header)}
 		h(rec, r)
 		rec.flush(w)
 		s.idem.set(cacheKey, cachedResponse{status: rec.status, body: rec.buf.Bytes(), hdr: rec.header.Clone()})
 	}
-}
-
-// recorderPool keeps recorders between requests so that recording an idempotent
-// response does not have to allocate one every time.
-var recorderPool = sync.Pool{}
-
-// getRecorder takes a recorder from the pool and clears it for this request.
-func getRecorder() *recorder {
-	rec := recorderPool.Get().(*recorder)
-	rec.header = make(http.Header)
-	rec.status = 0
-	rec.wrote = false
-	rec.buf.Reset()
-	return rec
 }
 
 // recorder captures a handler's response so it can be replayed for idempotency.
